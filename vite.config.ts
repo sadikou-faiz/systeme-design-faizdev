@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 // Chaque démo a son propre serveur ; l'app y accède via /api/<démo>/...
-const demos = { lb: 8080, stateless: 8081, cache: 8082, async: 8083, index: 8084 };
+const demos = { lb: 8080, stateless: 8081, cache: 8082, async: 8083, index: 8084, liens: 8085 };
 const proxy = Object.fromEntries(
   Object.entries(demos).map(([name, port]) => [
     `/api/${name}`,

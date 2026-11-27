@@ -6,6 +6,7 @@ import { Stateless } from "@/demos/Stateless";
 import { Cache } from "@/demos/Cache";
 import { Async } from "@/demos/Async";
 import { IndexDemo } from "@/demos/IndexDemo";
+import { Raccourcisseur } from "@/demos/Raccourcisseur";
 
 // Navigation par l'adresse : #/  (menu)  ·  #/cache/on  ·  #/stateless/memoire …
 const readRoute = () => window.location.hash.replace(/^#\/?/, "");
@@ -31,6 +32,7 @@ export default function App() {
     case "cache": return <Cache on={mode === "on"} />;
     case "async": return <Async mode={mode === "async" ? "async" : "sync"} />;
     case "index": return <IndexDemo />;
+    case "raccourcisseur": return <Raccourcisseur mode={mode === "solution" ? "solution" : "probleme"} />;
     default: return <Menu />;
   }
 }

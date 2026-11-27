@@ -262,7 +262,7 @@ export function FlowCanvas({ nodes: allNodes, edges, flow }: { nodes: FlowNode[]
             })}
             {flow.packets.current.map((pk) => {
               const a = byId[pk.from], b = byId[pk.to];
-              if (!a || !b) return null;
+              if (!a || !b || a.hidden || b.hidden) return null;
               const { p, q } = segment(a, b);
               const t = Math.min(1, pk.p);
               const e = -(Math.cos(Math.PI * t) - 1) / 2; // démarrage et arrivée en douceur

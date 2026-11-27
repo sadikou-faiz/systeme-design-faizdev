@@ -3,10 +3,10 @@ import { ArrowRight } from "lucide-react";
 import { ALL_SCHEMAS, SECTIONS } from "@/demos";
 
 export function Menu() {
-  // Raccourci : touches 1, 2, 3… = ouvrir le schéma correspondant
+  // Raccourci : touches 1 à 9 (et 0 pour le dixième) = ouvrir le schéma correspondant
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const n = Number(e.key);
+      const n = e.key === "0" ? 10 : Number(e.key); // 0 = dixième schéma
       if (n >= 1 && n <= ALL_SCHEMAS.length) window.location.hash = "/" + ALL_SCHEMAS[n - 1].route;
     };
     window.addEventListener("keydown", onKey);

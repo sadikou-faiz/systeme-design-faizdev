@@ -11,6 +11,7 @@ await import("./server/01-load-balancer/run.js");
 await import("./server/02-stateless/run.js");
 await import("./server/03-cache/run.js");
 await import("./server/04-asynchrone/run.js");
+await import("./server/06-raccourcisseur/run.js");
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const vite = await createServer({ root, configFile: root + "vite.config.ts", server: { open } });

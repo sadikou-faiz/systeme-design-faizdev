@@ -39,6 +39,14 @@ export const SECTIONS: Section[] = [
       { title: "La file d'attente", route: "async/async" },
     ],
   },
+  {
+    number: 15,
+    name: "Mise en pratique",
+    schemas: [
+      { title: "Construire un raccourcisseur de liens", route: "raccourcisseur/probleme" },
+      { title: "Cas pratique : la solution", route: "raccourcisseur/solution" },
+    ],
+  },
 ];
 
 export const ALL_SCHEMAS = SECTIONS.flatMap((s) => s.schemas.map((schema) => ({ ...schema, section: s })));

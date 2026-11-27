@@ -22,6 +22,7 @@ L'application s'ouvre sur http://localhost:5200. Pour la démo asynchrone, lance
 - Base de données (index)
 - Cache
 - Asynchrone (file d'attente)
+- Cas pratique : le raccourcisseur de liens
 
 ## Touches
 
@@ -29,4 +30,4 @@ L'application s'ouvre sur http://localhost:5200. Pour la démo asynchrone, lance
 - Flèche droite : étape suivante
 - Flèches haut et bas : vitesse
 - Échap : retour au menu
-- Chiffres : ouvrir un schéma depuis le menu
+- Chiffres : ouvrir un schéma depuis le menu (0 pour le dixième)
