@@ -52,7 +52,6 @@ export function IndexDemo() {
     flow.flash("db", data.index ? "good" : "bad");
     await flow.send("db", "server", { dur: 350, color: data.index ? "good" : "bad" });
     await flow.send("server", "client", { color: data.index ? "good" : "bad" });
-    flow.flash("client", data.index ? "good" : "bad");
     setLast({ ms: data.ms, index: data.index });
     setBusy(false);
   }

@@ -89,7 +89,7 @@ export const flowWait = (ms: number) => animate(ms * PACE);
 // ---------------------------------------------------------------------------
 // Les requêtes en vol
 // ---------------------------------------------------------------------------
-export type Tone = "good" | "bad" | "info";
+export type Tone = "req" | "good" | "bad" | "info";
 export type FlowNode = {
   id: string;
   x: number; // centre
@@ -105,7 +105,7 @@ export type FlowNode = {
 };
 export type FlowEdge = { from: string; to: string; muted?: boolean; hidden?: boolean };
 
-type Packet = { id: number; from: string; to: string; color: string; p: number; dur: number; label?: string; resolve: () => void };
+type Packet = { id: number; from: string; to: string; color: string; tone: Tone | null; p: number; dur: number; label?: string; resolve: () => void };
 
 const COLORS: Record<string, string> = {
   req: "#f08c00", // une requête qui part (orange)
@@ -123,6 +123,13 @@ export function useFlow() {
   const last = useRef(0);
   const nextId = useRef(1);
 
+  /** Fait briller un bloc un court instant, dans la couleur donnée. */
+  const flash = useCallback((id: string, tone: Tone = "good") => {
+    const key = Math.random();
+    setFlashes((f) => ({ ...f, [id]: { tone, key } }));
+    setTimeout(() => setFlashes((f) => (f[id]?.key === key ? (({ [id]: _, ...rest }) => rest)(f) : f)), 800);
+  }, []);
+
   const loop = useCallback(() => {
     const now = performance.now();
     const dt = now - last.current;
@@ -132,13 +139,17 @@ export function useFlow() {
       const done = packets.current.filter((p) => p.p >= 1);
       if (done.length) {
         packets.current = packets.current.filter((p) => p.p < 1);
-        done.forEach((p) => { p.resolve(); arrived(); });
+        done.forEach((p) => {
+          if (p.tone) flash(p.to, p.tone); // le bloc prend la couleur des chevrons qui arrivent
+          p.resolve();
+          arrived();
+        });
       }
     }
     setTick((t) => t + 1);
     // en pause, on arrête la boucle : la reprise la relance (wakers)
     raf.current = packets.current.length && !clock.paused ? requestAnimationFrame(loop) : 0;
-  }, []);
+  }, [flash]);
 
   const wake = useCallback(() => {
     if (packets.current.length && !raf.current) {
@@ -160,6 +171,7 @@ export function useFlow() {
         packets.current.push({
           id: nextId.current++, from, to, p: 0,
           color: COLORS[opts.color ?? "req"],
+          tone: opts.color === "dim" ? null : ((opts.color ?? "req") as Tone),
           dur: (opts.dur ?? 450) * PACE,
           label: opts.label,
           resolve,
@@ -173,13 +185,6 @@ export function useFlow() {
       }),
     [loop],
   );
-
-  /** Fait briller un bloc un court instant. */
-  const flash = useCallback((id: string, tone: Tone = "good") => {
-    const key = Math.random();
-    setFlashes((f) => ({ ...f, [id]: { tone, key } }));
-    setTimeout(() => setFlashes((f) => (f[id]?.key === key ? (({ [id]: _, ...rest }) => rest)(f) : f)), 800);
-  }, []);
 
   return { packets, flashes, send, flash };
 }
@@ -313,12 +318,13 @@ export function FlowCanvas({ nodes: allNodes, edges, flow }: { nodes: FlowNode[]
                 key={n.id}
                 onClick={n.onClick}
                 className={cn(
-                  "absolute flex flex-col rounded-2xl border bg-card px-4 py-3 shadow-sm transition-[box-shadow,border-color,opacity] duration-200",
+                  "absolute flex flex-col rounded-2xl border bg-card px-4 py-3 shadow-sm transition-[box-shadow,border-color,background-color,opacity] duration-300",
                   n.onClick && "cursor-pointer hover:border-foreground/30",
                   n.down && "opacity-35",
-                  f?.tone === "good" && "border-primary ring-4 ring-primary/30",
-                  f?.tone === "bad" && "border-destructive ring-4 ring-destructive/30",
-                  f?.tone === "info" && "border-sky-400 ring-4 ring-sky-400/30",
+                  f?.tone === "req" && "border-[#f08c00] bg-[#f08c00]/15 ring-4 ring-[#f08c00]/30",
+                  f?.tone === "good" && "border-primary bg-primary/15 ring-4 ring-primary/30",
+                  f?.tone === "bad" && "border-destructive bg-destructive/15 ring-4 ring-destructive/30",
+                  f?.tone === "info" && "border-sky-400 bg-sky-400/15 ring-4 ring-sky-400/30",
                 )}
                 style={{ left: n.x - w / 2, top: n.y - h / 2, width: w, height: h }}
               >

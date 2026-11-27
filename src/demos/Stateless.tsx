@@ -49,10 +49,8 @@ export function Stateless({ mode }: { mode: Mode }) {
     await flow.send("lb", IDS[i]);
     if (mode === "partage") {
       await flow.send(IDS[i], "redis", { label: "SET" });
-      flow.flash("redis");
       setSessionOn("redis");
     } else {
-      flow.flash(IDS[i]);
       setSessionOn(i);
     }
     await flow.send(IDS[i], "lb", { color: "good", dur: 300 });
@@ -74,13 +72,11 @@ export function Stateless({ mode }: { mode: Mode }) {
     await flow.send("lb", IDS[i]);
     if (mode === "partage") {
       await flow.send(IDS[i], "redis", { color: "info", dur: 300 });
-      flow.flash("redis", "info");
       await flow.send("redis", IDS[i], { color: "info", dur: 300 });
     }
     flow.flash(IDS[i], ok ? "good" : "bad");
     await flow.send(IDS[i], "lb", { color: ok ? "good" : "bad", label: ok ? "200" : "401", dur: 350 });
     await flow.send("lb", "alice", { color: ok ? "good" : "bad", dur: 350 });
-    flow.flash("alice", ok ? "good" : "bad");
     setResults((list) => [...list, ok]);
   }
 

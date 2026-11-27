@@ -20,7 +20,6 @@ export function LoadBalancer() {
   // Une requête : utilisateur → LB → serveur choisi → retour
   async function request() {
     await flow.send("client", "lb");
-    flow.flash("lb", "info");
     const { data } = await api<{ server?: string }>(`${LB}/api/whoami`);
     if (!data.server) {
       flow.flash("lb", "bad");
@@ -29,7 +28,6 @@ export function LoadBalancer() {
     }
     const i = Number(data.server.slice(-1)) - 1;
     await flow.send("lb", IDS[i]);
-    flow.flash(IDS[i]);
     setCounts((c) => c.map((v, j) => (j === i ? v + 1 : v)));
     await flow.send(IDS[i], "lb", { color: "good", dur: 300 });
     await flow.send("lb", "client", { color: "good", dur: 300 });
