@@ -11,8 +11,8 @@ const API = "/api/stateless";
 const IDS = ["s1", "s2", "s3"];
 
 const TABS = [
-  { value: "memoire", label: "Alice se fait déconnecter", route: "stateless/memoire" },
-  { value: "partage", label: "Les sessions partagées", route: "stateless/partage" },
+  { value: "memoire", label: "Problème", route: "stateless/memoire" },
+  { value: "partage", label: "Solution", route: "stateless/partage" },
 ];
 
 const SessionChip = () => (
@@ -125,7 +125,7 @@ export function Stateless({ mode }: { mode: Mode }) {
   ];
 
   return (
-    <DemoLayout title={TABS.find((t) => t.value === mode)!.label} tabs={TABS} active={mode}>
+    <DemoLayout title={mode === "memoire" ? "Alice se fait déconnecter" : "Les sessions partagées"} tabs={TABS} active={mode}>
       <div className="flex flex-wrap gap-3">
         <Button size="lg" className="h-12 px-6 text-base" onClick={login} disabled={!ready || busy}>
           {ready ? "Se connecter" : "Redémarrage…"}

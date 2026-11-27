@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 const API = "/api/cache";
 const TABS = [
-  { value: "off", label: "Toujours la même question", route: "cache/off" },
-  { value: "on", label: "Le cache", route: "cache/on" },
+  { value: "off", label: "Problème", route: "cache/off" },
+  { value: "on", label: "Solution", route: "cache/on" },
 ];
 
 export function Cache({ on }: { on: boolean }) {

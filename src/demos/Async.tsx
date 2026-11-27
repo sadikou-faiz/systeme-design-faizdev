@@ -13,8 +13,8 @@ type State = { worker: boolean; queue: number[]; jobs: Job[] };
 const API = "/api/async";
 
 const TABS = [
-  { value: "sync", label: "8 secondes pour commander", route: "async/sync" },
-  { value: "async", label: "La file d'attente", route: "async/async" },
+  { value: "sync", label: "Problème", route: "async/sync" },
+  { value: "async", label: "Solution", route: "async/async" },
 ];
 
 const icon = {
