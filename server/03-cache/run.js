@@ -1,13 +1,14 @@
-// Démo Cache (port 8082). La "base" met 500 ms ; le cache garde la réponse 10 s (TTL).
+// Démo Cache (port 8082). La "base" met 500 ms ; le cache garde la réponse 30 s (TTL).
 //   GET  /produits/:id  → { produit, source: "base" | "cache" }
 //   GET  /_cache/state  → { on, entries: [{ key, ttl }] }
+//   GET  /_cache/peek/:id → { hit } : le produit est-il en cache en ce moment ? (ne lit pas la base)
 //   POST /_cache/mode   → { on: true | false }
 import http from "node:http";
 import { json, readBody, sleep, color } from "../lib/util.js";
 
 const PORT = 8082;
 const DB_DELAY = 500;
-const TTL = 10_000;
+const TTL = 30_000; // assez long pour laisser le temps aux animations
 
 const db = new Map([["42", { id: 42, nom: "Clavier mécanique", prix: 89.99 }]]);
 let cacheOn = false;
@@ -19,6 +20,11 @@ http
       const now = Date.now();
       const entries = [...cache.entries()].filter(([, e]) => e.expires > now).map(([key, e]) => ({ key, ttl: e.expires - now }));
       return json(res, 200, { on: cacheOn, entries, ttl: TTL, dbDelay: DB_DELAY });
+    }
+    const peek = req.url.match(/^\/_cache\/peek\/(\d+)$/);
+    if (peek) {
+      const e = cache.get(`produit:${peek[1]}`);
+      return json(res, 200, { hit: cacheOn && !!e && e.expires > Date.now() });
     }
     if (req.url === "/_cache/mode" && req.method === "POST") {
       cacheOn = !!(await readBody(req)).on;

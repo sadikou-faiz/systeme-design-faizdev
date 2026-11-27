@@ -18,15 +18,20 @@ export function Cache({ on }: { on: boolean }) {
   const [ttl, setTtl] = useState<number | null>(null);
   const [dbBusy, setDbBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  // le cache n'affiche le produit qu'une fois que le SET est arrivé à l'écran
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     setLast(null);
+    setShown(false);
     api(`${API}/_cache/mode`, { method: "POST", body: { on } });
   }, [on]);
 
   usePoll(async () => {
     const { data } = await api<{ entries: { ttl: number }[] }>(`${API}/_cache/state`);
-    setTtl(data.entries[0]?.ttl ?? null);
+    const t = data.entries[0]?.ttl ?? null;
+    setTtl(t);
+    if (t === null) setShown(false); // le TTL a expiré : le cache est vide
   }, 200);
 
   // La vraie requête HTTP, chronométrée
@@ -53,9 +58,10 @@ export function Cache({ on }: { on: boolean }) {
     if (!on) {
       res = await readDb();
     } else {
-      const inCache = ttl !== null;
       await flow.send("server", "cache", { color: "info", dur: 350 });
-      if (inCache) {
+      // on regarde vraiment dans le cache, au moment où la requête y arrive
+      const { data: peek } = await api<{ hit: boolean }>(`${API}/_cache/peek/42`);
+      if (peek.hit) {
         res = await fetchProduct();
         flow.flash("cache");
         await flow.send("cache", "server", { color: "good", label: "HIT", dur: 350 });
@@ -64,6 +70,7 @@ export function Cache({ on }: { on: boolean }) {
         await flow.send("cache", "server", { color: "bad", label: "MISS", dur: 350 });
         res = await readDb();
         await flow.send("server", "cache", { label: "SET", dur: 350 });
+        setShown(true);
         flow.flash("cache");
       }
     }
@@ -86,7 +93,7 @@ export function Cache({ on }: { on: boolean }) {
     { id: "server", x: 480, y: 250, title: "Serveur", icon: Server },
     {
       id: "cache", x: 820, y: 100, w: 230, h: 100, title: "Cache", icon: Zap, hidden: !on,
-      content: <span className="text-sm text-muted-foreground">{ttl !== null ? `produit 42 · ${Math.ceil(ttl / 1000)} s` : "vide"}</span>,
+      content: <span className="text-sm text-muted-foreground">{shown && ttl !== null ? `produit 42 · expire dans ${Math.ceil(ttl / 1000)} s` : "vide"}</span>,
     },
     {
       id: "db", x: 820, y: on ? 400 : 250, w: 230, h: 100, title: "Base de données", icon: Database,
