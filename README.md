@@ -26,8 +26,10 @@ L'application s'ouvre sur http://localhost:5200. Pour la démo asynchrone, lance
 
 ## Touches
 
-- Espace : pause
+Par défaut, les démos avancent pas à pas : après chaque trajet, les chevrons attendent devant le bloc suivant.
+
 - Flèche droite : étape suivante
+- Espace : bascule entre pas à pas et lecture continue
 - Flèches haut et bas : vitesse
 - Échap : retour au menu
 - Chiffres : ouvrir un schéma depuis le menu (0 pour le dixième)

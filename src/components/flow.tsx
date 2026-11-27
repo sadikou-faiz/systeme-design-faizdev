@@ -6,11 +6,11 @@
 //   flow.flash("lb", "good");             // le bloc s'illumine
 //   <FlowCanvas nodes={...} edges={...} flow={flow} />
 //
-// Toutes les animations suivent une horloge commune, pilotée au clavier
-// (rien n'est affiché à l'écran) :
-//   Espace  pause / reprise
-//   →       avancer d'une étape (jusqu'à la prochaine arrivée d'une requête), puis pause
+// Les animations se pilotent au clavier (rien n'est affiché à l'écran) :
+//   →       mode pas à pas : les chevrons attendent devant chaque bloc ; → les fait repartir
+//   Espace  bascule entre le pas à pas (par défaut) et la lecture continue
 //   ↓ / ↑   ralentir / accélérer (×0,25 · ×0,5 · ×1)
+// En pas à pas, on ne fige jamais un trajet en plein vol : on attend seulement à l'arrivée.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,29 +19,22 @@ import { cn } from "@/lib/utils";
 // Horloge commune
 // ---------------------------------------------------------------------------
 const SPEEDS = [0.25, 0.5, 1];
-export const clock = { paused: false, stepping: false, speed: 1 };
-const wakers = new Set<() => void>();
+export const clock = { step: true, speed: 1 };
+const releasers = new Set<() => void>();
+let lastClick = -Infinity; // un clic sur un bouton lance tout de suite le premier trajet
 
-function setPaused(p: boolean) {
-  clock.paused = p;
-  if (!p) wakers.forEach((w) => w());
-}
-// Une requête vient d'arriver : en mode « pas à pas », on s'arrête là
-function arrived() {
-  if (clock.stepping) {
-    clock.stepping = false;
-    clock.paused = true;
-  }
+/** Fait repartir tous les chevrons qui attendent devant un bloc. */
+function releaseAll() {
+  releasers.forEach((r) => r());
 }
 
-/** Remet l'horloge à zéro (lecture normale) : appelé à chaque changement de page. */
+/** Remet l'horloge à zéro (pas à pas, vitesse normale) : appelé à chaque changement de page. */
 export function resetClock() {
-  clock.stepping = false;
+  clock.step = true;
   clock.speed = 1;
-  setPaused(false);
 }
 
-/** Branche les touches Espace, →, ↓, ↑ (à appeler une fois, dans App). */
+/** Branche les touches →, Espace, ↓, ↑ (à appeler une fois, dans App). */
 export function useFlowKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,26 +44,34 @@ export function useFlowKeys() {
       // on empêche le navigateur (défilement, clic du bouton qui a le focus, onglets…)
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat && k === " ") return;
-      if (k === " ") { clock.stepping = false; setPaused(!clock.paused); }
-      if (k === "ArrowRight") { clock.stepping = true; setPaused(false); }
+      if (e.repeat) return;
+      if (k === "ArrowRight") releaseAll();
+      if (k === " ") {
+        clock.step = !clock.step;
+        if (!clock.step) releaseAll(); // lecture continue : tout repart
+      }
       const i = SPEEDS.indexOf(clock.speed);
       if (k === "ArrowDown") clock.speed = SPEEDS[Math.max(0, i - 1)];
       if (k === "ArrowUp") clock.speed = SPEEDS[Math.min(SPEEDS.length - 1, i + 1)];
     };
+    const onPointer = () => { lastClick = performance.now(); };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+    };
   }, []);
 }
 
-/** Lance onFrame(progression 0→1) pendant `ms`, en suivant l'horloge (pause, ralenti). */
+/** Lance onFrame(progression 0→1) pendant `ms`, en suivant la vitesse choisie. */
 export function animate(ms: number, onFrame: (p: number) => void = () => {}) {
   return new Promise<void>((resolve) => {
     let done = 0;
     let last = performance.now();
     const tick = () => {
       const now = performance.now();
-      if (!clock.paused) done += (now - last) * clock.speed;
+      done += (now - last) * clock.speed;
       last = now;
       const p = Math.min(1, done / ms);
       onFrame(p);
@@ -83,7 +84,7 @@ export function animate(ms: number, onFrame: (p: number) => void = () => {}) {
 /** Rythme général des animations : 1,5 = tout va 1,5 fois plus lentement que les durées écrites dans les démos. */
 export const PACE = 1.5;
 
-/** Attente qui suit l'horloge (s'arrête pendant la pause) et le rythme général. */
+/** Attente qui suit la vitesse choisie et le rythme général. */
 export const flowWait = (ms: number) => animate(ms * PACE);
 
 // ---------------------------------------------------------------------------
@@ -105,7 +106,7 @@ export type FlowNode = {
 };
 export type FlowEdge = { from: string; to: string; muted?: boolean; hidden?: boolean };
 
-type Packet = { id: number; from: string; to: string; color: string; p: number; dur: number; label?: string; resolve: () => void };
+type Packet = { id: number; from: string; to: string; color: string; p: number; dur: number; waiting: boolean; label?: string; resolve: () => void };
 
 const COLORS: Record<string, string> = {
   req: "#f08c00", // une requête qui part (orange)
@@ -127,51 +128,53 @@ export function useFlow() {
     const now = performance.now();
     const dt = now - last.current;
     last.current = now;
-    if (!clock.paused) {
-      for (const p of packets.current) p.p += (dt * clock.speed) / p.dur;
-      const done = packets.current.filter((p) => p.p >= 1);
-      if (done.length) {
-        packets.current = packets.current.filter((p) => p.p < 1);
-        done.forEach((p) => { p.resolve(); arrived(); });
-      }
+    for (const p of packets.current) if (!p.waiting) p.p += (dt * clock.speed) / p.dur;
+    const done = packets.current.filter((p) => p.p >= 1);
+    if (done.length) {
+      packets.current = packets.current.filter((p) => p.p < 1);
+      done.forEach((p) => p.resolve());
     }
     setTick((t) => t + 1);
-    // en pause, on arrête la boucle : la reprise la relance (wakers)
-    raf.current = packets.current.length && !clock.paused ? requestAnimationFrame(loop) : 0;
+    // la boucle tourne tant qu'un trajet est en cours ; ceux qui attendent restent immobiles
+    raf.current = packets.current.some((p) => !p.waiting) ? requestAnimationFrame(loop) : 0;
   }, []);
 
-  const wake = useCallback(() => {
-    if (packets.current.length && !raf.current) {
+  const start = useCallback(() => {
+    if (!raf.current && packets.current.some((p) => !p.waiting)) {
       last.current = performance.now();
       raf.current = requestAnimationFrame(loop);
     }
   }, [loop]);
 
+  // → : les chevrons qui attendent repartent
+  const release = useCallback(() => {
+    packets.current.forEach((p) => (p.waiting = false));
+    start();
+  }, [start]);
+
   useEffect(() => {
-    wakers.add(wake);
-    wake(); // (re)montage : relance l'animation si des requêtes sont en route
-    return () => { wakers.delete(wake); cancelAnimationFrame(raf.current); raf.current = 0; };
-  }, [wake]);
+    releasers.add(release);
+    start(); // (re)montage : relance l'animation si des trajets sont en cours
+    return () => { releasers.delete(release); cancelAnimationFrame(raf.current); raf.current = 0; };
+  }, [release, start]);
 
   /** Envoie une requête (chevrons) de `from` à `to`. La promesse se résout à l'arrivée. */
   const send = useCallback(
     (from: string, to: string, opts: { color?: keyof typeof COLORS; dur?: number; label?: string } = {}) =>
       new Promise<void>((resolve) => {
+        // en pas à pas, le trajet attend →, sauf le tout premier, lancé par un clic
+        const waiting = clock.step && performance.now() - lastClick > 500;
         packets.current.push({
-          id: nextId.current++, from, to, p: 0,
+          id: nextId.current++, from, to, p: 0, waiting,
           color: COLORS[opts.color ?? "req"],
           dur: (opts.dur ?? 450) * PACE,
           label: opts.label,
           resolve,
         });
-        if (!raf.current && !clock.paused) {
-          last.current = performance.now();
-          raf.current = requestAnimationFrame(loop);
-        } else if (clock.paused) {
-          setTick((t) => t + 1); // affiche les chevrons, immobiles, au départ
-        }
+        if (waiting) setTick((t) => t + 1); // affiche les chevrons, immobiles, au départ
+        else start();
       }),
-    [loop],
+    [start],
   );
 
   /** Fait briller un bloc un court instant. */
