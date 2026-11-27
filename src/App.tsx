@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Menu } from "@/Menu";
-import { resetClock, useFlowKeys } from "@/components/flow";
 import { LoadBalancer } from "@/demos/LoadBalancer";
 import { Stateless } from "@/demos/Stateless";
 import { Cache } from "@/demos/Cache";
@@ -13,8 +12,6 @@ const readRoute = () => window.location.hash.replace(/^#\/?/, "");
 
 export default function App() {
   const [route, setRoute] = useState(readRoute);
-  useFlowKeys(); // Espace = pause, → = étape suivante, ↓/↑ = ralenti
-  useEffect(resetClock, [route]); // chaque page démarre en lecture normale
 
   useEffect(() => {
     const onHash = () => setRoute(readRoute());

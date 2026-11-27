@@ -6,7 +6,6 @@
   "description": "Démos en direct pour la vidéo architecture : un menu, une démo par schéma Excalidraw.",
   "scripts": {
     "start": "node --no-warnings start.js",
-    "worker": "node server/04-asynchrone/worker.js",
     "build": "vite build"
   },
   "dependencies": {

@@ -1,8 +1,11 @@
 import { useEffect } from "react";
 import { ArrowRight } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { ALL_SCHEMAS, SECTIONS } from "@/demos";
+import { useShowPlayer } from "@/lib/settings";
 
 export function Menu() {
+  const [showPlayer, setShowPlayer] = useShowPlayer();
   // Raccourci : touches 1 à 9 (et 0 pour le dixième) = ouvrir le schéma correspondant
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -19,7 +22,16 @@ export function Menu() {
       <h1 className="text-4xl font-semibold tracking-tight">Démos</h1>
       <p className="mt-2 text-muted-foreground">Choisis le schéma que tu viens d'expliquer.</p>
 
-      <div className="mt-12 space-y-10">
+      {/* pas de <label> autour : il renverrait le clic à l'interrupteur (double bascule) */}
+      <div className="mt-8 flex items-center justify-between gap-4 rounded-xl border bg-card px-5 py-4">
+        <div>
+          <div className="font-medium">Afficher le lecteur</div>
+          <div className="text-sm text-muted-foreground">La phrase de chaque étape, lecture, pause et progression, en bas des démos.</div>
+        </div>
+        <Switch checked={showPlayer} onCheckedChange={setShowPlayer} aria-label="Afficher le lecteur" />
+      </div>
+
+      <div className="mt-10 space-y-10">
         {SECTIONS.map((section) => (
           <section key={section.number}>
             <h2 className="mb-3 text-sm font-medium text-muted-foreground">

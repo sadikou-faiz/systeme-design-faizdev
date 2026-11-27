@@ -1,136 +1,137 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Check, Circle, Cog, Inbox, Loader2, Monitor, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoLayout } from "@/components/DemoLayout";
-import { FlowCanvas, useFlow, type FlowEdge, type FlowNode } from "@/components/flow";
-import { api, formatMs, usePoll } from "@/lib/api";
+import { FlowCanvas, type FlowEdge, type FlowNode } from "@/components/flow";
+import { Player, useTimeline, type Step, type Timeline } from "@/components/timeline";
+import { formatMs } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Mode = "sync" | "async";
-type Step = { key: string; label: string; state: "todo" | "doing" | "done" };
-type Job = { id: number; steps: Step[]; by: "api" | "worker" | null };
-type State = { worker: boolean; queue: number[]; jobs: Job[] };
-const API = "/api/async";
+type S = { elapsed: number | null; confirmed: boolean; apiDone: number; queue: number[]; workerDone: number; job: number | null };
+const START: S = { elapsed: null, confirmed: false, apiDone: 0, queue: [], workerDone: 0, job: null };
+
+// Les tâches après une commande, avec leur durée réelle
+const TASKS = [
+  { label: "Vérifier le stock", verb: "vérifier le stock", s: 1 },
+  { label: "Envoyer l'e-mail", verb: "envoyer l'e-mail", s: 3 },
+  { label: "Générer la facture PDF", verb: "générer la facture PDF", s: 4 },
+];
+const SAVE_S = 0.2; // enregistrer la commande
 
 const TABS = [
   { value: "sync", label: "Problème", route: "async/sync" },
   { value: "async", label: "Solution", route: "async/async" },
 ];
 
-const icon = {
-  todo: <Circle className="size-4 text-muted-foreground" />,
-  doing: <Loader2 className="size-4 animate-spin" />,
-  done: <Check className="size-4 text-primary" />,
-};
-
-function Steps({ job }: { job?: Job }) {
-  if (!job) return <span className="text-sm text-muted-foreground">en attente de travail</span>;
+/** La liste des 3 tâches : faite, en cours, à faire. */
+function Tasks({ tl, who, done, active }: { tl: Timeline; who: "api" | "w"; done: number; active: boolean }) {
+  if (!active) return <span className="text-sm text-muted-foreground">en attente de travail</span>;
   return (
     <div className="space-y-1 text-sm">
-      {job.steps.map((s) => (
-        <div key={s.key} className={cn("flex items-center gap-2", s.state === "todo" && "text-muted-foreground")}>
-          {icon[s.state]} {s.label}
-        </div>
-      ))}
+      {TASKS.map((t, i) => {
+        const doing = tl.step?.effect === `${who}-${i}` && tl.progress < 1;
+        const state = i < done ? "done" : doing ? "doing" : "todo";
+        return (
+          <div key={t.label} className={cn("flex items-center gap-2", state === "todo" && "text-muted-foreground")}>
+            {state === "done" ? <Check className="size-4 text-primary" /> : state === "doing" ? <Loader2 className="size-4 animate-spin" /> : <Circle className="size-4" />}
+            {t.label}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 export function Async({ mode }: { mode: Mode }) {
-  const flow = useFlow();
-  const [state, setState] = useState<State>({ worker: false, queue: [], jobs: [] });
-  const [elapsed, setElapsed] = useState<number | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const prevQueue = useRef<number[]>([]);
-  const finished = useRef(new Set<number>());
+  const tl = useTimeline<S>(START);
+  const orders = useRef(0);
+  const sync = mode === "sync";
 
   useEffect(() => {
-    setElapsed(null);
-    prevQueue.current = [];
-    finished.current = new Set();
-    api(`${API}/_mode`, { method: "POST", body: { mode } });
+    orders.current = 0;
+    tl.reset(START);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  usePoll(async () => {
-    const { data } = await api<State>(`${API}/_state`);
-    // une commande a quitté la file → le worker vient de la prendre
-    const taken = prevQueue.current.filter((id) => !data.queue.includes(id));
-    if (taken.length) flow.send("queue", "worker", { label: `#${taken[0]}` }).then(() => flow.flash("worker", "info"));
-    prevQueue.current = data.queue;
-    // une commande terminée par le worker
-    for (const j of data.jobs) {
-      if (j.by === "worker" && j.steps.every((s) => s.state === "done") && !finished.current.has(j.id)) {
-        finished.current.add(j.id);
-        flow.flash("worker");
-      }
+  function order() {
+    const id = ++orders.current;
+    const steps: Step<S>[] = [
+      { from: "client", to: "api", label: "POST /commandes", caption: `Le client passe la commande n°${id}.`, set: { elapsed: 0, confirmed: false, apiDone: 0, workerDone: 0, job: id } },
+    ];
+    if (sync) {
+      let t = SAVE_S;
+      TASKS.forEach((task, i) => {
+        t += task.s;
+        steps.push({
+          to: "api", effect: `api-${i}`, dur: 1400,
+          caption: `Le serveur doit d'abord ${task.verb} (${task.s} s). Le client attend.`,
+          set: { apiDone: i + 1, elapsed: t },
+        });
+      });
+      steps.push({ from: "api", to: "client", tone: "bad", label: "201", caption: `Enfin la réponse : le client a attendu ${formatMs(t * 1000)}.`, set: { confirmed: true } });
+    } else {
+      steps.push({ from: "api", to: "queue", label: `#${id}`, caption: "Le serveur enregistre la commande et la pose dans la file d'attente.", set: { queue: [id] } });
+      steps.push({ from: "api", to: "client", tone: "good", label: "201", caption: `Il répond tout de suite : ${formatMs(SAVE_S * 1000)}. Le client peut continuer.`, set: { elapsed: SAVE_S, confirmed: true } });
+      steps.push({ from: "queue", to: "worker", tone: "info", label: `#${id}`, caption: "Le worker prend la commande dans la file.", set: { queue: [] } });
+      TASKS.forEach((task, i) => {
+        steps.push({
+          to: "worker", effect: `w-${i}`, dur: 1400, tone: "info",
+          caption: i < TASKS.length - 1 ? `En arrière-plan, le worker va ${task.verb}.` : `Il finit par ${task.verb} : tout est fait, sans faire attendre le client.`,
+          set: { workerDone: i + 1 },
+        });
+      });
     }
-    setState(data);
-  }, 250);
-
-  async function order() {
-    setWaiting(true);
-    setElapsed(0);
-    await flow.send("client", "api", { label: "POST /commandes" });
-    // le chrono mesure le temps de réponse du serveur (pas l'animation)
-    const start = performance.now();
-    const timer = window.setInterval(() => setElapsed(performance.now() - start), 50);
-    const { data } = await api<{ id: number }>(`${API}/commandes`, { method: "POST" });
-    clearInterval(timer);
-    setElapsed(performance.now() - start);
-    setWaiting(false);
-    if (mode === "async") {
-      flow.send("api", "queue", { label: `#${data.id}` }).then(() => flow.flash("queue", "info"));
-    }
-    await flow.send("api", "client", { label: "201", color: mode === "sync" ? "bad" : "good" });
-    flow.flash("client", mode === "sync" ? "bad" : "good");
+    tl.load(steps, START);
   }
 
-  const apiJob = state.jobs.find((j) => j.by === "api" && j.steps.some((s) => s.state !== "done"));
-  const workerJob = state.jobs.find((j) => j.by === "worker" && j.steps.some((s) => s.state !== "done"));
-  const tone = elapsed === null || waiting ? "" : elapsed > 2000 ? "text-destructive" : "text-primary";
-
+  const st = tl.state;
+  const waiting = st.elapsed !== null && !st.confirmed;
   const nodes: FlowNode[] = [
     {
       id: "client", x: 110, y: 250, w: 190, h: 130, title: "Client", icon: Monitor,
       content: (
         <div>
-          <div className={cn("text-4xl font-semibold tabular-nums", tone)}>{elapsed === null ? "–" : formatMs(elapsed)}</div>
-          <div className="text-sm text-muted-foreground">{waiting ? "attend…" : elapsed !== null ? "commande confirmée" : ""}</div>
+          <div className={cn("text-4xl font-semibold tabular-nums", st.confirmed && (st.elapsed! > 2 ? "text-destructive" : "text-primary"))}>
+            {st.elapsed === null ? "–" : formatMs(st.elapsed * 1000)}
+          </div>
+          <div className="text-sm text-muted-foreground">{waiting ? "attend…" : st.confirmed ? "commande confirmée" : ""}</div>
         </div>
       ),
     },
     {
-      id: "api", x: mode === "sync" ? 520 : 370, y: 250, w: mode === "sync" ? 260 : 170, h: mode === "sync" ? 150 : 86, title: "Serveur API", icon: Server,
-      content: mode === "sync" ? <Steps job={apiJob} /> : undefined,
+      id: "api", x: sync ? 520 : 370, y: 250, w: sync ? 260 : 170, h: sync ? 150 : 86, title: "Serveur API", icon: Server,
+      content: sync ? <Tasks tl={tl} who="api" done={st.apiDone} active={st.job !== null} /> : undefined,
     },
     {
-      id: "queue", x: 620, y: 250, w: 180, h: 110, title: "File d'attente", icon: Inbox, hidden: mode === "sync",
+      id: "queue", x: 620, y: 250, w: 180, h: 110, title: "File d'attente", icon: Inbox, hidden: sync,
       content: (
         <div className="flex flex-wrap gap-1.5">
-          {state.queue.length === 0 && <span className="text-sm text-muted-foreground">vide</span>}
-          {state.queue.map((id) => (
+          {st.queue.length === 0 && <span className="text-sm text-muted-foreground">vide</span>}
+          {st.queue.map((id) => (
             <span key={id} className="rounded-md bg-sky-400/15 px-2 py-0.5 text-sm font-medium text-sky-400 tabular-nums animate-in zoom-in-50">#{id}</span>
           ))}
         </div>
       ),
     },
     {
-      id: "worker", x: 875, y: 250, w: 220, h: 150, title: "Worker", icon: Cog, hidden: mode === "sync", down: !state.worker,
-      content: state.worker ? <Steps job={workerJob} /> : <span className="text-sm">éteint · <code>npm run worker</code></span>,
+      id: "worker", x: 875, y: 250, w: 240, h: 150, title: "Worker", icon: Cog, hidden: sync,
+      content: <Tasks tl={tl} who="w" done={st.workerDone} active={st.queue.length === 0 && st.confirmed && st.job !== null} />,
     },
   ];
   const edges: FlowEdge[] = [
     { from: "client", to: "api" },
-    { from: "api", to: "queue", hidden: mode === "sync" },
-    { from: "queue", to: "worker", hidden: mode === "sync", muted: !state.worker },
+    { from: "api", to: "queue", hidden: sync },
+    { from: "queue", to: "worker", hidden: sync },
   ];
 
   return (
-    <DemoLayout title={mode === "sync" ? "8 secondes pour commander" : "La file d'attente"} tabs={TABS} active={mode}>
-      <Button size="lg" className="h-12 px-6 text-base" onClick={order} disabled={waiting && mode === "sync"}>Commander</Button>
+    <DemoLayout title={sync ? "8 secondes pour commander" : "La file d'attente"} tabs={TABS} active={mode}>
+      <Button size="lg" className="h-12 px-6 text-base" onClick={order}>Commander</Button>
       <div className="mt-4 min-h-0 w-full flex-1">
-        <FlowCanvas nodes={nodes} edges={edges} flow={flow} />
+        <FlowCanvas nodes={nodes} edges={edges} packet={tl.packet} lit={tl.lit} />
       </div>
+      <Player tl={tl} idle="Passe une commande pour commencer." />
     </DemoLayout>
   );
 }

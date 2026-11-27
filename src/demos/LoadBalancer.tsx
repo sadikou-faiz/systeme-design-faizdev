@@ -2,49 +2,60 @@ import { useState } from "react";
 import { Server, Split, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoLayout } from "@/components/DemoLayout";
-import { FlowCanvas, flowWait, useFlow, type FlowEdge, type FlowNode } from "@/components/flow";
+import { FlowCanvas, type FlowEdge, type FlowNode } from "@/components/flow";
+import { Player, useTimeline, type Step } from "@/components/timeline";
 import { api, usePoll } from "@/lib/api";
 
 type ServerState = { name: string; up: boolean; alive: boolean };
+type S = { counts: number[] };
 const LB = "/api/lb";
 const IDS = ["s1", "s2", "s3"];
 
 export function LoadBalancer() {
-  const flow = useFlow();
+  const tl = useTimeline<S>({ counts: [0, 0, 0] });
   const [servers, setServers] = useState<ServerState[]>([]);
-  const [counts, setCounts] = useState([0, 0, 0]);
-  const [busy, setBusy] = useState(false);
 
-  usePoll(async () => setServers((await api<ServerState[]>(`${LB}/_lb/state`)).data), 400);
+  usePoll(async () => setServers((await api<ServerState[]>(`${LB}/_lb/state`)).data), 500);
 
-  // Une requête : utilisateur → LB → serveur choisi → retour
-  async function request() {
-    await flow.send("client", "lb");
-    flow.flash("lb", "info");
+  // Les vraies requêtes partent d'abord ; les étapes racontent ensuite ce qui s'est passé
+  async function whoami() {
     const { data } = await api<{ server?: string }>(`${LB}/api/whoami`);
-    if (!data.server) {
-      flow.flash("lb", "bad");
-      await flow.send("lb", "client", { color: "bad", label: "503" });
-      return;
-    }
-    const i = Number(data.server.slice(-1)) - 1;
-    await flow.send("lb", IDS[i]);
-    flow.flash(IDS[i]);
-    setCounts((c) => c.map((v, j) => (j === i ? v + 1 : v)));
-    await flow.send(IDS[i], "lb", { color: "good", dur: 300 });
-    await flow.send("lb", "client", { color: "good", dur: 300 });
+    return data.server ? Number(data.server.slice(-1)) - 1 : null;
   }
 
-  async function burst() {
-    setBusy(true);
-    setCounts([0, 0, 0]);
-    const all: Promise<void>[] = [];
-    for (let k = 0; k < 12; k++) {
-      all.push(request());
-      await flowWait(220);
+  async function oneRequest() {
+    const i = await whoami();
+    if (i === null) {
+      tl.load([
+        { from: "users", to: "lb", label: "GET /", caption: "La requête de l'utilisateur arrive au Load Balancer." },
+        { from: "lb", to: "users", tone: "bad", label: "503", caption: "Aucun serveur n'est en ligne : le Load Balancer répond 503." },
+      ]);
+      return;
     }
-    await Promise.all(all);
-    setBusy(false);
+    const name = `Serveur ${i + 1}`;
+    const counts = tl.state.counts.map((v, j) => (j === i ? v + 1 : v));
+    tl.load([
+      { from: "users", to: "lb", label: "GET /", caption: "La requête de l'utilisateur arrive au Load Balancer." },
+      { from: "lb", to: IDS[i], caption: `Le Load Balancer l'envoie au ${name} : chacun son tour.`, set: { counts } },
+      { from: IDS[i], to: "lb", tone: "good", label: "200", caption: `Le ${name} traite la requête et répond.` },
+      { from: "lb", to: "users", tone: "good", caption: "La réponse revient à l'utilisateur." },
+    ]);
+  }
+
+  async function severalRequests() {
+    const steps: Step<S>[] = [];
+    let counts = [0, 0, 0];
+    for (let k = 1; k <= 3; k++) {
+      const i = await whoami();
+      steps.push({ from: "users", to: "lb", label: `#${k}`, caption: `Requête ${k} : elle arrive au Load Balancer.` });
+      if (i === null) {
+        steps.push({ from: "lb", to: "users", tone: "bad", label: "503", caption: `Requête ${k} : aucun serveur disponible.` });
+        continue;
+      }
+      counts = counts.map((v, j) => (j === i ? v + 1 : v));
+      steps.push({ from: "lb", to: IDS[i], label: `#${k}`, caption: `Requête ${k} : le Load Balancer l'envoie au Serveur ${i + 1}.`, set: { counts } });
+    }
+    tl.load(steps, { counts: [0, 0, 0] });
   }
 
   async function toggle(i: number) {
@@ -54,7 +65,7 @@ export function LoadBalancer() {
   }
 
   const nodes: FlowNode[] = [
-    { id: "client", x: 110, y: 250, title: "Utilisateurs", icon: Users },
+    { id: "users", x: 110, y: 250, title: "Utilisateurs", icon: Users },
     { id: "lb", x: 450, y: 250, title: "Load Balancer", icon: Split, w: 190 },
     ...IDS.map((id, i) => ({
       id,
@@ -65,24 +76,25 @@ export function LoadBalancer() {
       icon: Server,
       down: servers[i] ? !servers[i].up : false,
       onClick: () => toggle(i),
-      content: <div className="text-4xl font-semibold tabular-nums">{counts[i]}</div>,
+      content: <div className="text-4xl font-semibold tabular-nums">{tl.state.counts[i]}</div>,
     })),
   ];
   const edges: FlowEdge[] = [
-    { from: "client", to: "lb" },
+    { from: "users", to: "lb" },
     ...IDS.map((id, i) => ({ from: "lb", to: id, muted: servers[i] ? !servers[i].up : false })),
   ];
 
   return (
     <DemoLayout title="Le Load Balancer">
       <div className="flex flex-wrap items-center gap-4">
-        <Button size="lg" className="h-12 px-6 text-base" onClick={burst} disabled={busy}>Envoyer 12 requêtes</Button>
-        <Button size="lg" variant="secondary" className="h-12 px-6 text-base" onClick={request}>1 requête</Button>
+        <Button size="lg" className="h-12 px-6 text-base" onClick={oneRequest}>1 requête</Button>
+        <Button size="lg" variant="secondary" className="h-12 px-6 text-base" onClick={severalRequests}>3 requêtes</Button>
         <span className="text-sm text-muted-foreground">Clique sur un serveur pour le couper ou le relancer.</span>
       </div>
       <div className="mt-4 min-h-0 w-full flex-1">
-        <FlowCanvas nodes={nodes} edges={edges} flow={flow} />
+        <FlowCanvas nodes={nodes} edges={edges} packet={tl.packet} lit={tl.lit} />
       </div>
+      <Player tl={tl} idle="Envoie une requête pour commencer." />
     </DemoLayout>
   );
 }
