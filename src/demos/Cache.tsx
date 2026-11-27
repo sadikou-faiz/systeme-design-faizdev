@@ -64,9 +64,11 @@ export function Cache({ on }: { on: boolean }) {
         await flow.send("cache", "server", { color: "bad", label: "MISS", dur: 350 });
         res = await readDb();
         await flow.send("server", "cache", { label: "SET", dur: 350 });
+        flow.flash("cache");
       }
     }
     await flow.send("server", "client", { color: res.hit ? "good" : "bad" });
+    flow.flash("client", res.hit ? "good" : "bad");
     setLast(res);
     setBusy(false);
   }

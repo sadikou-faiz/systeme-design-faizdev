@@ -55,7 +55,7 @@ export function Async({ mode }: { mode: Mode }) {
     const { data } = await api<State>(`${API}/_state`);
     // une commande a quitté la file → le worker vient de la prendre
     const taken = prevQueue.current.filter((id) => !data.queue.includes(id));
-    if (taken.length) flow.send("queue", "worker", { label: `#${taken[0]}` });
+    if (taken.length) flow.send("queue", "worker", { label: `#${taken[0]}` }).then(() => flow.flash("worker", "info"));
     prevQueue.current = data.queue;
     // une commande terminée par le worker
     for (const j of data.jobs) {
@@ -79,9 +79,10 @@ export function Async({ mode }: { mode: Mode }) {
     setElapsed(performance.now() - start);
     setWaiting(false);
     if (mode === "async") {
-      flow.send("api", "queue", { label: `#${data.id}` });
+      flow.send("api", "queue", { label: `#${data.id}` }).then(() => flow.flash("queue", "info"));
     }
     await flow.send("api", "client", { label: "201", color: mode === "sync" ? "bad" : "good" });
+    flow.flash("client", mode === "sync" ? "bad" : "good");
   }
 
   const apiJob = state.jobs.find((j) => j.by === "api" && j.steps.some((s) => s.state !== "done"));
