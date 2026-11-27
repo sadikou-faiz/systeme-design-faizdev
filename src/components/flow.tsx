@@ -80,8 +80,8 @@ export function animate(ms: number, onFrame: (p: number) => void = () => {}) {
     requestAnimationFrame(tick);
   });
 }
-/** Rythme général des animations : 2,2 = tout va 2,2 fois plus lentement que les durées écrites dans les démos. */
-export const PACE = 2.2;
+/** Rythme général des animations : 1,5 = tout va 1,5 fois plus lentement que les durées écrites dans les démos. */
+export const PACE = 1.5;
 
 /** Attente qui suit l'horloge (s'arrête pendant la pause) et le rythme général. */
 export const flowWait = (ms: number) => animate(ms * PACE);

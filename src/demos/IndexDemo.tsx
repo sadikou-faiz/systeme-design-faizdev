@@ -14,7 +14,7 @@ const API = "/api/index";
 const COLS = 24;
 const CELLS = COLS * 14;
 const MATCHES = new Set([17, 58, 101, 139, 176, 205, 241, 263, 298, 322]);
-const SCAN_MS = 3000; // durée de l'animation du parcours complet
+const SCAN_MS = 2000; // durée de l'animation du parcours complet
 
 export function IndexDemo() {
   const flow = useFlow();
